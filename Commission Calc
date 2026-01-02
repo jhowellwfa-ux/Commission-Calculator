@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Commission Calculator</title>
+  <style>
+    :root { --radius: 14px; --shadow: 0 8px 24px rgba(0,0,0,.08); }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #f6f7fb; color: #111; }
+    .wrap { max-width: 980px; margin: 28px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+    h1 { font-size: 20px; margin: 0 0 10px; }
+    p.note { margin: 0 0 14px; color: #444; font-size: 13px; line-height: 1.4; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 860px) { .grid { grid-template-columns: 1fr 1fr; } }
+    label { display: block; font-size: 12px; color: #333; margin-bottom: 6px; }
+    input, select {
+      width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid #d7dbe7; background: #fff; font-size: 14px;
+    }
+    input:focus, select:focus { outline: 2px solid rgba(0,0,0,.12); border-color: #b9bfd6; }
+    .row { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 520px) { .row { grid-template-columns: 1fr 1fr; } }
+    .results { margin-top: 16px; }
+    .kpis { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 860px) { .kpis { grid-template-columns: 1fr 1fr; } }
+    .kpi { border: 1px solid #eef0f7; border-radius: 14px; padding: 12px; background: #fbfcff; }
+    .kpi .name { font-size: 12px; color: #444; }
+    .kpi .val { font-size: 18px; font-weight: 700; margin-top: 4px; }
+    .muted { color: #666; font-size: 12px; }
+    .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+    button {
+      border: 0; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+      background: #111; color: #fff; font-weight: 600; font-size: 13px;
+    }
+    button.secondary { background: #e9ebf4; color: #111; }
+    .small { font-size: 12px; color: #555; }
+    .table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    .table td { padding: 8px 0; border-bottom: 1px dashed #e6e8f2; }
+    .table td:first-child { color: #444; }
+    .table td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .badge { display:inline-block; padding: 3px 8px; border-radius: 999px; background: #eef2ff; color:#223; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Commission Calculator</h1>
+      <p class="note">
+        Public estimate tool. Uses: <span class="badge">Gross = Contract × Base%</span> →
+        <span class="badge">Cut Pool = Gross × Cut%</span> →
+        <span class="badge">Rep = Cut Pool × (NEW/REPEAT rate)</span> →
+        <span class="badge">ALL = Remaining × ALL rate</span>.
+        Payback applies to Rep commission first.
+      </p>
+
+      <div class="grid">
+        <div>
+          <div class="row">
+            <div>
+              <label for="contract">Contract Amount</label>
+              <input id="contract" type="number" min="0" step="1000" value="1100000" />
+            </div>
+            <div>
+              <label for="mfg">Manufacturer</label>
+              <select id="mfg">
+                <option value="SUT">SUT</option>
+                <option value="PLC">PLC</option>
+                <option value="WFA">WFA</option>
+                <option value="AFE">AFE</option>
+                <option value="FOUTS">FOUTS</option>
+                <option value="FFA">FFA</option>
+                <option value="SEA">SEA</option>
+                <option value="SVI">SVI</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
+            <div>
+              <label for="dealType">Deal Type</label>
+              <select id="dealType">
+                <option value="NEW">NEW</option>
+                <option value="REPEAT" selected>REPEAT</option>
+              </select>
+            </div>
+            <div>
+              <label for="payback">Truck Comm Payback Bank (current balance)</label>
+              <input id="payback" type="number" min="0" step="1000" value="75000" />
+              <div class="muted">Tip: reps can enter their current remaining payback here.</div>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
+            <div>
+              <label for="basePct">Base Commission %</label>
+              <input id="basePct" type="number" min="0" step="0.1" value="5" />
+            </div>
+            <div>
+              <label for="cutPct">Cut %</label>
+              <input id="cutPct" type="number" min="0" step="0.1" value="80" />
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <button id="copyLinkBtn" class="secondary" type="button">Copy share link</button>
+            <button id="resetBtn" class="secondary" type="button">Reset</button>
+          </div>
+          <div id="shareStatus" class="small" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="results">
+          <div class="kpis">
+            <div class="kpi">
+              <div class="name">Rep Cash Paid (this deal)</div>
+              <div class="val" id="repCashPaid">$0</div>
+              <div class="muted">After payback is applied</div>
+            </div>
+            <div class="kpi">
+              <div class="name">Payback Remaining (after deal)</div>
+              <div class="val" id="paybackAfter">$0</div>
+              <div class="muted">Based on current payback balance entered</div>
+            </div>
+          </div>
+
+          <table class="table" aria-label="breakdown">
+            <tbody>
+              <tr><td>Gross Commission</td><td id="grossComm">$0</td></tr>
+              <tr><td>Cut Pool</td><td id="cutPool">$0</td></tr>
+              <tr><td>Rep Commission (before payback)</td><td id="repComm">$0</td></tr>
+              <tr><td>Remaining Amount</td><td id="remaining">$0</td></tr>
+              <tr><td>ALL Commission</td><td id="allComm">$0</td></tr>
+              <tr><td>Total Payout (Rep + ALL)</td><td id="totalPayout">$0</td></tr>
+              <tr><td>Payback Applied</td><td id="paybackApplied">$0</td></tr>
+            </tbody>
+          </table>
+
+          <div class="muted" id="rateLine" style="margin-top:10px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // Rates from your table:
+  // NEW: PLC 10%, all others 20%
+  // REPEAT: PLC 7.5%, all others 15%
+  // ALL: WFA 10%, all others 4%
+  const rates = {
+    SUT:  { NEW: 0.20, REPEAT: 0.15, ALL: 0.04 },
+    PLC:  { NEW: 0.10, REPEAT: 0.075, ALL: 0.04 },
+    WFA:  { NEW: 0.20, REPEAT: 0.15, ALL: 0.10 },
+    AFE:  { NEW: 0.20, REPEAT: 0.15, ALL: 0.04 },
+    FOUTS:{ NEW: 0.20, REPEAT: 0.15, ALL: 0.04 },
+    FFA:  { NEW: 0.20, REPEAT: 0.15, ALL: 0.04 },
+    SEA:  { NEW: 0.20, REPEAT: 0.15, ALL: 0.04 },
+    SVI:  { NEW: 0.20, REPEAT: 0.15, ALL: 0.04 },
+  };
+
+  const els = {
+    contract: document.getElementById('contract'),
+    mfg: document.getElementById('mfg'),
+    dealType: document.getElementById('dealType'),
+    payback: document.getElementById('payback'),
+    basePct: document.getElementById('basePct'),
+    cutPct: document.getElementById('cutPct'),
+
+    repCashPaid: document.getElementById('repCashPaid'),
+    paybackAfter: document.getElementById('paybackAfter'),
+    grossComm: document.getElementById('grossComm'),
+    cutPool: document.getElementById('cutPool'),
+    repComm: document.getElementById('repComm'),
+    remaining: document.getElementById('remaining'),
+    allComm: document.getElementById('allComm'),
+    totalPayout: document.getElementById('totalPayout'),
+    paybackApplied: document.getElementById('paybackApplied'),
+    rateLine: document.getElementById('rateLine'),
+
+    copyLinkBtn: document.getElementById('copyLinkBtn'),
+    resetBtn: document.getElementById('resetBtn'),
+    shareStatus: document.getElementById('shareStatus'),
+  };
+
+  function n(v) {
+    const x = Number(v);
+    return Number.isFinite(x) ? x : 0;
+  }
+
+  function money(v) {
+    return new Intl.NumberFormat('en-US', { style:'currency', currency:'USD', maximumFractionDigits:2 }).format(v);
+  }
+
+  function pctToDecimal(p) { return n(p) / 100; }
+
+  function calc() {
+    const contract = Math.max(0, n(els.contract.value));
+    const basePct = Math.max(0, pctToDecimal(els.basePct.value));
+    const cutPct = Math.max(0, pctToDecimal(els.cutPct.value));
+    const mfg = els.mfg.value;
+    const dealType = els.dealType.value;
+    const paybackBank = Math.max(0, n(els.payback.value));
+
+    const r = rates[mfg] || rates.SUT;
+    const repRate = r[dealType] ?? 0;
+    const allRate = r.ALL ?? 0;
+
+    const grossComm = contract * basePct;
+    const cutPool = grossComm * cutPct;
+    const repComm = cutPool * repRate;
+    const remaining = cutPool - repComm;
+    const allComm = remaining * allRate;
+    const totalPayout = repComm + allComm;
+
+    // Payback applies to REP commission first
+    const paybackApplied = Math.min(paybackBank, repComm);
+    const repCashPaid = Math.max(0, repComm - paybackBank);
+    const paybackAfter = Math.max(0, paybackBank - repComm);
+
+    // Render
+    els.grossComm.textContent = money(grossComm);
+    els.cutPool.textContent = money(cutPool);
+    els.repComm.textContent = money(repComm);
+    els.remaining.textContent = money(remaining);
+    els.allComm.textContent = money(allComm);
+    els.totalPayout.textContent = money(totalPayout);
+    els.paybackApplied.textContent = money(paybackApplied);
+    els.repCashPaid.textContent = money(repCashPaid);
+    els.paybackAfter.textContent = money(paybackAfter);
+
+    els.rateLine.textContent =
+      `Rates used — ${mfg} / ${dealType}: Rep ${Math.round(repRate*10000)/100}% | ALL ${Math.round(allRate*10000)/100}%`;
+
+    // Keep URL in sync for sharing
+    syncUrl(false);
+  }
+
+  function getState() {
+    return {
+      contract: els.contract.value,
+      mfg: els.mfg.value,
+      dealType: els.dealType.value,
+      payback: els.payback.value,
+      basePct: els.basePct.value,
+      cutPct: els.cutPct.value,
+    };
+  }
+
+  function setState(s) {
+    if (!s) return;
+    if (s.contract != null) els.contract.value = s.contract;
+    if (s.mfg) els.mfg.value = s.mfg;
+    if (s.dealType) els.dealType.value = s.dealType;
+    if (s.payback != null) els.payback.value = s.payback;
+    if (s.basePct != null) els.basePct.value = s.basePct;
+    if (s.cutPct != null) els.cutPct.value = s.cutPct;
+  }
+
+  function syncUrl(push=true) {
+    const s = getState();
+    const params = new URLSearchParams(s);
+    const url = `${location.origin}${location.pathname}?${params.toString()}`;
+    if (push) history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
+    return url;
+  }
+
+  function loadFromUrl() {
+    const params = new URLSearchParams(location.search);
+    if ([...params.keys()].length === 0) return;
+    setState({
+      contract: params.get('contract'),
+      mfg: params.get('mfg'),
+      dealType: params.get('dealType'),
+      payback: params.get('payback'),
+      basePct: params.get('basePct'),
+      cutPct: params.get('cutPct'),
+    });
+  }
+
+  // Events
+  ['input','change'].forEach(evt => {
+    els.contract.addEventListener(evt, calc);
+    els.mfg.addEventListener(evt, calc);
+    els.dealType.addEventListener(evt, calc);
+    els.payback.addEventListener(evt, calc);
+    els.basePct.addEventListener(evt, calc);
+    els.cutPct.addEventListener(evt, calc);
+  });
+
+  els.copyLinkBtn.addEventListener('click', async () => {
+    const url = syncUrl(true);
+    try {
+      await navigator.clipboard.writeText(url);
+      els.shareStatus.textContent = "Share link copied!";
+    } catch {
+      // Fallback prompt
+      window.prompt("Copy this link:", url);
+      els.shareStatus.textContent = "Copy the link from the prompt.";
+    }
+    setTimeout(()=> els.shareStatus.textContent="", 2500);
+  });
+
+  els.resetBtn.addEventListener('click', () => {
+    setState({ contract: 1100000, mfg: "SUT", dealType: "REPEAT", payback: 75000, basePct: 5, cutPct: 80 });
+    syncUrl(true);
+    calc();
+  });
+
+  // Init
+  loadFromUrl();
+  calc();
+</script>
+</body>
+</html>
